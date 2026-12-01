@@ -4,28 +4,10 @@
  * No database or framework code here, so it can run anywhere.
  */
 
-export type Role = "Organizer" | "Player";
-export type TournamentType = "external" | "internal-plus" | "internal";
-export type MatchType = "rr" | "ko" | "groupko";
-export type Stage = "rr" | "group" | "ko";
+import type { MatchState, MatchType, Src, Stage, TournamentType } from "../shared/types";
 
-// A match side: a team, a bye, the winner of another match, or a group place (e.g. 1A)
-export type Src =
-  | { t: "team"; id: string }
-  | { t: "bye" }
-  | { t: "win"; m: string }
-  | { t: "grp"; g: number; r: number };
-
-export type SetScore = { a: number; b: number; done: boolean };
-export type Side = "a" | "b";
-export type MatchState = {
-  target: number;
-  bestOf: number;
-  sets: SetScore[];
-  server: Side;
-  winner: Side | null;
-  history: string[];
-};
+// Re-exported so existing `@/lib/tournament` type imports keep working
+export type { MatchState, MatchType, Role, SetScore, Side, Src, Stage, TournamentType } from "../shared/types";
 
 export type TeamLite = { id: string; players: string[] };
 export type MatchLite = {

@@ -1,5 +1,5 @@
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { MatchState, MatchType, Role, Src, Stage, TournamentType } from "../lib/tournament";
+import type { MatchState, MatchType, Role, Src, Stage, TournamentType } from "../shared/types";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 

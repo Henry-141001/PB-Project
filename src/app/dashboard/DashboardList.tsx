@@ -5,14 +5,10 @@ import { useState, useTransition } from "react";
 import { deleteTournament, joinTournament, leaveTournament, previewJoin, type JoinPreview } from "@/app/actions/tournaments";
 import { Logo } from "@/components/common";
 import { CopyButton, Modal, useUI } from "@/components/ui";
-import { cleanCode, fmtDate, MATCH_TYPES, TYPES, type MatchType, type TournamentType } from "@/lib/tournament";
+import { cleanCode, fmtDate, MATCH_TYPES, TYPES, type TournamentType } from "@/lib/tournament";
+import type { TournamentCard } from "@/lib/dal";
 
-export type CardData = {
-  id: string; name: string; type: TournamentType; startDate: string; endDate: string; location: string; category: string;
-  matchType: MatchType; generated: boolean; maxTeams: number;
-  code?: string; teamCount?: number; // organizer only
-  myTeam?: string; // player only
-};
+export type CardData = TournamentCard;
 
 export function DashboardList({ isOrg, initialTab, cards, userName }: { isOrg: boolean; initialTab: TournamentType; cards: CardData[]; userName: string }) {
   const [tab, setTab] = useState(initialTab);

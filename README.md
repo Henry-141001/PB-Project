@@ -54,6 +54,8 @@ Schema changes are versioned migrations in `./drizzle`, committed with the code:
 2. `npm run db:generate` writes the next migration file (`0001_…sql`). Review it and commit it.
 3. `npm run db:migrate` applies new migrations: locally to PGlite, or to Neon when `DATABASE_URL` is set. Rehearse on a Neon branch before production.
 
+**Rule:** never edit a migration file after it has been merged into `develop`. To fix or change the schema, make a new migration instead. Merged migrations are part of the release baseline (CCB baseline policy).
+
 A database created before migrations existed (with the old `db:push`) needs `npm run db:baseline` once. It marks migration `0000` as applied, so `db:migrate` starts from `0001`.
 
 ## Scripts

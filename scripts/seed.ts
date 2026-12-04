@@ -90,9 +90,9 @@ async function main() {
 
   await db.insert(schema.users).values(players);
   await db.insert(schema.tournaments).values([
-    { ...open, generated: true, groups: openFx.groups, draw: openFx.draw, drawnAt: "2026-11-06" },
-    league,
-    { ...cup, generated: true, draw: cupFx.draw, drawnAt: "2026-11-06" },
+    { ...open, generated: true, groups: openFx.groups, draw: openFx.draw, drawnAt: "2026-11-06", teamCount: openTeams.length },
+    { ...league, teamCount: leagueTeams.length },
+    { ...cup, generated: true, draw: cupFx.draw, drawnAt: "2026-11-06", teamCount: cupTeams.length },
   ]);
   await db.insert(schema.teams).values([...openTeams, ...leagueTeams, ...cupTeams]);
   await db.insert(schema.matches).values([

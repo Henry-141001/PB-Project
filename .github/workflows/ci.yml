@@ -1,0 +1,28 @@
+# Regression gate for every pull request (CR-PB-2026-001, Task 3 Section 7.2).  [CR-04]
+# Branch protection on develop and main requires this check to pass before merging.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ""                 # tests and build use an in-memory or local PGlite database, never Neon
+      AUTH_SECRET: ci-only-not-a-real-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx next typegen           # route types (PageProps) that typecheck needs on a fresh checkout
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

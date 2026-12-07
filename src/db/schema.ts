@@ -29,6 +29,7 @@ export const tournaments = pgTable(
     maxTeams: integer("max_teams").notNull(),
     gameTo: integer("game_to").notNull().default(11),
     bestOf: integer("best_of").notNull().default(3),
+    teamCount: integer("team_count").notNull().default(0), // CR-03: teams joined, kept in step with the teams table
     startDate: text("start_date").notNull(), // YYYY-MM-DD
     endDate: text("end_date").notNull(),
     startTime: text("start_time").notNull(), // HH:MM

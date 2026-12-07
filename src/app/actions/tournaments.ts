@@ -1,8 +1,9 @@
 "use server";
 
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { db, schema } from "@/db";
+import { claimTeamSlot, releaseTeamSlot } from "@/db/capacity";
 import { getSession } from "@/lib/session";
 import {
   buildFixtures, CATEGORIES, cleanCode, isMatchType, isTournamentType, localDate, makeCode, MATCH_TYPES,
@@ -86,14 +87,12 @@ async function findJoinable(rawCode: string, userId: string) {
   if (code.length !== 6) return { error: "A tournament code has 6 letters or numbers." };
   const [t] = await db.select().from(schema.tournaments).where(eq(schema.tournaments.code, code));
   if (!t) return { error: `No tournament found with code ${code}.` };
-  const [[mine], [{ n }]] = await Promise.all([
-    db.select({ id: schema.teams.id }).from(schema.teams).where(and(eq(schema.teams.tournamentId, t.id), eq(schema.teams.ownerId, userId))),
-    db.select({ n: count() }).from(schema.teams).where(eq(schema.teams.tournamentId, t.id)),
-  ]);
+  const [mine] = await db.select({ id: schema.teams.id }).from(schema.teams).where(and(eq(schema.teams.tournamentId, t.id), eq(schema.teams.ownerId, userId)));
   if (mine) return { error: `You already joined ${t.name}.` };
   if (t.generated) return { error: "Registration is closed. The matches are already generated." };
-  if (n >= t.maxTeams) return { error: "This tournament is full." };
-  return { t, teams: n };
+  // Early message for the preview; joinTournament enforces the limit atomically with claimTeamSlot  [CR-03]
+  if (t.teamCount >= t.maxTeams) return { error: "This tournament is full." };
+  return { t, teams: t.teamCount };
 }
 
 export async function previewJoin(code: string): Promise<JoinPreview> {
@@ -112,12 +111,15 @@ export async function joinTournament(code: string, partner: string): Promise<{ e
   if (!r.t) return { error: r.error };
   const mate = String(partner ?? "").trim().slice(0, 60);
   const singles = /singles/i.test(r.t.category);
+  // Claim a place first: only max_teams claims can succeed, even when players join at the same moment  [CR-03]
+  if (!(await claimTeamSlot(db, r.t.id))) return { error: "This tournament is full." };
   try {
     await db.insert(schema.teams).values({
       id: crypto.randomUUID(), tournamentId: r.t.id, ownerId: s.userId,
       players: mate && !singles ? [s.name, mate] : [s.name],
     });
   } catch {
+    await releaseTeamSlot(db, r.t.id); // the insert failed, so give the place back
     return { error: `You already joined ${r.t.name}.` }; // unique index: one team per player
   }
   refresh();
@@ -130,7 +132,8 @@ export async function leaveTournament(id: string): Promise<Result> {
   const [t] = await db.select().from(schema.tournaments).where(eq(schema.tournaments.id, id));
   if (!t) return { error: "Tournament not found." };
   if (t.generated) return { error: "The matches are already generated, so you can't leave now. Ask the organizer." };
-  await db.delete(schema.teams).where(and(eq(schema.teams.tournamentId, id), eq(schema.teams.ownerId, s.userId)));
+  const left = await db.delete(schema.teams).where(and(eq(schema.teams.tournamentId, id), eq(schema.teams.ownerId, s.userId))).returning({ id: schema.teams.id });
+  if (left.length) await releaseTeamSlot(db, id); // [CR-03]
   refresh();
   return {};
 }
@@ -147,7 +150,8 @@ export async function removeTeam(teamId: string): Promise<Result> {
   const found = await ownedTeam(teamId);
   if (!found) return { error: "Team not found." };
   if (found.t.generated) return { error: "Matches are already generated. Reset the fixtures on the Match page first." };
-  await db.delete(schema.teams).where(eq(schema.teams.id, teamId));
+  const removed = await db.delete(schema.teams).where(eq(schema.teams.id, teamId)).returning({ id: schema.teams.id });
+  if (removed.length) await releaseTeamSlot(db, found.t.id); // [CR-03]
   refresh();
   return {};
 }

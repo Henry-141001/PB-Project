@@ -22,6 +22,7 @@ export type MatchLite = {
   sideB: Src;
   date: string | null;
   time: string | null;
+  court?: number | null; // CR-02: court number (1-based); null for unscheduled matches and v1 data
   state: MatchState | null;
   code?: string; // umpire code, only sent to the organizer
 };
@@ -147,16 +148,33 @@ export function standings(ids: string[], matches: MatchLite[]): StandingRow[] {
 }
 
 // ---------- fixture generation ----------
-const SLOT_MIN = 20; // minutes between scheduled matches (one court)
+const SLOT_MIN = 20; // minutes per match slot on each court
+export const MAX_COURTS = 8;
 export const KO_NAMES: Record<number, string> = { 1: "Final", 2: "Semi-final", 4: "Quarter-final", 8: "Round of 16", 16: "Round of 32", 32: "Round of 64" };
 
-function slotter(startDate: string, startTime: string) {
-  let k = 0;
-  return () => {
+/**
+ * Places matches on courts and 20-minute slots.  [CR-02]
+ * - at most `courts` matches share a slot, one per court;
+ * - a team never plays two matches in the same slot;
+ * - a match never starts before the matches it depends on (`after` = the latest slot it must follow).
+ * With one court every match takes the next slot, exactly as v1.0.0 scheduled them.
+ */
+function scheduler(startDate: string, startTime: string, courts: number) {
+  const slots: { used: number; teams: Set<string> }[] = [];
+  const at = (s: number) => (slots[s] ??= { used: 0, teams: new Set() });
+  const clock = (s: number) => {
     const d = new Date(`${startDate}T${startTime || "08:00"}`);
     if (isNaN(d.getTime())) return { date: startDate, time: startTime };
-    d.setMinutes(d.getMinutes() + SLOT_MIN * k++);
+    d.setMinutes(d.getMinutes() + SLOT_MIN * s);
     return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
+  };
+  return (teams: string[], after: number) => {
+    let s = after + 1;
+    while (at(s).used >= courts || teams.some((id) => at(s).teams.has(id))) s++;
+    const slot = at(s);
+    slot.used++;
+    teams.forEach((id) => slot.teams.add(id));
+    return { slot: s, court: slot.used, ...clock(s) };
   };
 }
 
@@ -193,18 +211,33 @@ export type NewMatch = Omit<MatchLite, "state" | "code"> & { code: string };
 /**
  * Random draw + fixtures. The drawn order is the seeding for knockouts and the
  * dealing order for groups, so joining early gives no advantage.
+ * `courts` (default 1) spreads matches over parallel courts; `late` counts the
+ * matches scheduled after the tournament's end date and time, if one is given.  [CR-02]
  */
 export function buildFixtures(
-  input: { matchType: MatchType; teamIds: string[]; startDate: string; startTime: string },
+  input: { matchType: MatchType; teamIds: string[]; startDate: string; startTime: string; courts?: number; endDate?: string; endTime?: string },
   taken: Set<string> = new Set(),
-): { matches: NewMatch[]; groups: string[][] | null; draw: string[] } {
-  const next = slotter(input.startDate, input.startTime);
+): { matches: NewMatch[]; groups: string[][] | null; draw: string[]; late: number } {
+  const courts = Math.min(MAX_COURTS, Math.max(1, Math.floor(input.courts ?? 1)));
+  const place = scheduler(input.startDate, input.startTime, courts);
+  const slotOf = new Map<string, number>(); // match id -> slot, so dependent matches start later
+  let groupEnd = -1; // last slot used by the group stage
   const ids = shuffle(input.teamIds);
   const out: NewMatch[] = [];
   let groups: string[][] | null = null;
   const team = (id: string): Src => ({ t: "team", id });
-  const add = (m: Omit<NewMatch, "id" | "code" | "no" | "date" | "time">, timed = true) => {
-    const match: NewMatch = { id: crypto.randomUUID(), code: makeCode(taken), no: out.length + 1, ...(timed ? next() : { date: null, time: null }), ...m };
+  const after = (src: Src) => (src.t === "win" ? slotOf.get(src.m) ?? -1 : src.t === "grp" ? groupEnd : -1);
+  const add = (m: Omit<NewMatch, "id" | "code" | "no" | "date" | "time" | "court">, timed = true) => {
+    const id = crypto.randomUUID();
+    let when: { date: string | null; time: string | null; court: number | null } = { date: null, time: null, court: null };
+    if (timed) {
+      const teams = [m.sideA, m.sideB].flatMap((s) => (s.t === "team" ? [s.id] : []));
+      const p = place(teams, Math.max(after(m.sideA), after(m.sideB)));
+      slotOf.set(id, p.slot);
+      if (m.stage === "group") groupEnd = Math.max(groupEnd, p.slot);
+      when = { date: p.date, time: p.time, court: p.court };
+    }
+    const match: NewMatch = { id, code: makeCode(taken), no: out.length + 1, ...when, ...m };
     out.push(match);
     return match;
   };
@@ -255,7 +288,10 @@ export function buildFixtures(
     }
     buildKO(slots);
   }
-  return { matches: out, groups, draw: ids };
+  // ISO "YYYY-MM-DDTHH:MM" strings compare correctly as text
+  const end = input.endDate ? `${input.endDate}T${input.endTime || "23:59"}` : null;
+  const late = end ? out.filter((m) => m.date && `${m.date}T${m.time}` > end).length : 0;
+  return { matches: out, groups, draw: ids, late };
 }
 
 export const tabOf = (m: MatchLite) => (m.stage === "group" ? `g${m.groupNo}` : m.stage);

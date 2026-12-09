@@ -88,7 +88,8 @@ export function gamesWon(st: MatchState | null) {
   (st?.sets ?? []).forEach((s) => {
     if (!s.done) return;
     if (s.a > s.b) g.a++;
-    else g.b++;
+    else if (s.b > s.a) g.b++;
+    // A set closed early on a tie (e.g. 5-5) is won by neither side, matching setsWon() in scoring.ts  [CR-03]
   });
   return g;
 }

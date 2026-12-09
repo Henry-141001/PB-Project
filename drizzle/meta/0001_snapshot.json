@@ -1,5 +1,5 @@
 {
-  "id": "5e957b16-7066-42f6-af91-0be93b3e9f7f",
+  "id": "b6a12e17-dfe2-4dab-834b-b5f9f1aec940",
   "prevId": "364e2090-222c-460c-8d3a-b39f427f2f84",
   "version": "7",
   "dialect": "postgresql",
@@ -83,12 +83,6 @@
         "time": {
           "name": "time",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "court": {
-          "name": "court",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
@@ -344,12 +338,12 @@
           "notNull": true,
           "default": 3
         },
-        "courts": {
-          "name": "courts",
+        "team_count": {
+          "name": "team_count",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": 1
+          "default": 0
         },
         "start_date": {
           "name": "start_date",

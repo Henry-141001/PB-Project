@@ -198,7 +198,7 @@ export async function generateFixtures(id: string): Promise<Result & { warning?:
   }
   refresh();
   // CR-02: still generated, but tell the organizer the schedule runs past the end time
-  if (built.late) return { warning: `Fixtures generated, but ${built.late} match(es) run past the end time. Add courts or extend the end time, then reset and draw again.` };
+  if (built.late) return { warning: `Fixtures generated, but ${built.late} match(es) run past the end time. Consider creating the tournament with more courts or a later end time.` };
   return {};
 }
 

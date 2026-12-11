@@ -50,7 +50,7 @@ export function MatchesView({ tournament: t, data, isOrg, myTeamId }: { tourname
     start(async () => {
       const r = await generateFixtures(t.id);
       setTab(null); setSel(null);
-      toast(r.error ?? "Random draw done. Fixtures generated.");
+      toast(r.error ?? r.warning ?? "Random draw done. Fixtures generated.");
     });
   };
   const reset = async () => {
@@ -221,7 +221,7 @@ function MatchList({ data, matches, selId, myTeamId, onSelect }: { data: TData; 
         return (
           <button key={m.id} className={`mrow ${selId === m.id ? "sel" : ""}`} onClick={() => onSelect(m)}>
             <span className={`mteam ${cls(info.A)}`}>{info.A.label}</span>{score}<span className={`mteam ${cls(info.B)}`}>{info.B.label}</span>
-            <span className="mmeta"><Cal />{fmtDate(m.date)} <Clock />{m.time ?? "—"}<span className="stage-chip">M{m.no} · {m.stage === "group" ? "Group Stage" : m.label}</span></span>
+            <span className="mmeta"><Cal />{fmtDate(m.date)} <Clock />{m.time ?? "—"}{m.date && <> · Court {m.court ?? 1}</>}<span className="stage-chip">M{m.no} · {m.stage === "group" ? "Group Stage" : m.label}</span></span>
           </button>
         );
       })}
@@ -300,7 +300,7 @@ function Details({ ref, t, data, m, isOrg, myTeamId }: { ref: React.Ref<HTMLDivE
       <h3 className="det-title"><Ball /> Match Details</h3>
       <div className="det-row">
         {side(info.A)}<span className="vs">VS</span>{side(info.B)}
-        <div className="det-meta"><Cal />{fmtDate(m.date)} <Clock />{m.time ?? "—"} <span className="stage-chip">{m.label}</span></div>
+        <div className="det-meta"><Cal />{fmtDate(m.date)} <Clock />{m.time ?? "—"}{m.date && <> · Court {m.court ?? 1}</>} <span className="stage-chip">{m.label}</span></div>
       </div>
       <p className="det-status">M{m.no} · {info.status === "live" && <span className="live-dot" />}{status}</p>
       {isOrg && playable && m.code && (

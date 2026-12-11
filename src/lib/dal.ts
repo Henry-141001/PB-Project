@@ -45,7 +45,7 @@ export async function loadTournament(id: string) {
 export function toMatchLite(m: MatchRow, withCode: boolean): MatchLite {
   return {
     id: m.id, no: m.no, stage: m.stage, groupNo: m.groupNo, round: m.round, slot: m.slot, label: m.label,
-    sideA: m.sideA, sideB: m.sideB, date: m.date, time: m.time, state: m.state,
+    sideA: m.sideA, sideB: m.sideB, date: m.date, time: m.time, court: m.court, state: m.state,
     ...(withCode ? { code: m.code } : {}),
   };
 }

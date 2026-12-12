@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { logout } from "@/app/actions/auth";
 import { Loading, Topbar, TopbarSkeleton } from "@/components/common";
 import { CopyButton } from "@/components/ui";
 import { tournamentAccess } from "@/lib/dal";
@@ -20,7 +21,7 @@ async function Teams({ params }: { params: PageProps<"/t/[id]/teams">["params"] 
   if (!isOwner) notFound(); // the Pair page is for the organizer
   return (
     <>
-      <Topbar name={user.name} role={user.role} back={`/dashboard?tab=${t.type}`} />
+      <Topbar logoutAction={logout} name={user.name} role={user.role} back={`/dashboard?tab=${t.type}`} />
       <section className="pairs">
         <div className="create-head"><h2>{t.name}</h2></div>
         <p className="subline">{MATCH_TYPES[t.matchType].name} · {t.category} · {teams.length}/{t.maxTeams} teams joined</p>

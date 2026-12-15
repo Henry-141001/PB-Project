@@ -1,11 +1,12 @@
 "use server";
 
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { db, schema } from "@/db";
+import { claimTeamSlot, releaseTeamSlot } from "@/db/capacity";
 import { getSession } from "@/lib/session";
 import {
-  buildFixtures, CATEGORIES, cleanCode, isMatchType, isTournamentType, localDate, makeCode, MATCH_TYPES,
+  buildFixtures, CATEGORIES, cleanCode, isMatchType, isTournamentType, localDate, makeCode, MATCH_TYPES, MAX_COURTS,
   type MatchType, type TournamentType,
 } from "@/lib/tournament";
 
@@ -30,7 +31,7 @@ export type CreateState = { error?: string; code?: string; type?: TournamentType
 export async function createTournament(_: CreateState, fd: FormData): Promise<CreateState> {
   const s = await sessionUser("Organizer");
   if (!s) return { error: "Please log in as an organizer." };
-  const keys = ["name", "location", "organizer", "orgPhone", "type", "matchType", "category", "maxTeams", "gameTo", "bestOf", "startDate", "endDate", "startTime", "endTime"];
+  const keys = ["name", "location", "organizer", "orgPhone", "type", "matchType", "category", "maxTeams", "gameTo", "bestOf", "courts", "startDate", "endDate", "startTime", "endTime"];
   const values = Object.fromEntries(keys.map((k) => [k, text(fd, k)]));
   const fail = (error: string): CreateState => ({ error, values });
 
@@ -45,6 +46,8 @@ export async function createTournament(_: CreateState, fd: FormData): Promise<Cr
   const gameTo = Number(values.gameTo);
   const bestOf = Number(values.bestOf);
   if (![11, 15, 21].includes(gameTo) || ![1, 3, 5].includes(bestOf)) return fail("Please choose the game format.");
+  const courts = Number(values.courts || "1");
+  if (!Number.isInteger(courts) || courts < 1 || courts > MAX_COURTS) return fail(`Courts must be between 1 and ${MAX_COURTS}.`); // CR-02
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(values.endDate)) return fail("Please choose the start and end dates.");
   if (values.endDate < values.startDate) return fail("End date must be on or after the start date.");
   if (!/^\d{2}:\d{2}$/.test(values.startTime) || !/^\d{2}:\d{2}$/.test(values.endTime)) return fail("Please choose the start and end times.");
@@ -61,7 +64,7 @@ export async function createTournament(_: CreateState, fd: FormData): Promise<Cr
     id: crypto.randomUUID(), code, ownerId: s.userId,
     name: values.name, location: values.location, organizer: values.organizer, orgPhone: values.orgPhone,
     type: values.type as TournamentType, matchType: values.matchType as MatchType, category: values.category,
-    maxTeams, gameTo, bestOf,
+    maxTeams, gameTo, bestOf, courts,
     startDate: values.startDate, endDate: values.endDate, startTime: values.startTime, endTime: values.endTime,
   });
   return { code, type: values.type as TournamentType };
@@ -86,14 +89,12 @@ async function findJoinable(rawCode: string, userId: string) {
   if (code.length !== 6) return { error: "A tournament code has 6 letters or numbers." };
   const [t] = await db.select().from(schema.tournaments).where(eq(schema.tournaments.code, code));
   if (!t) return { error: `No tournament found with code ${code}.` };
-  const [[mine], [{ n }]] = await Promise.all([
-    db.select({ id: schema.teams.id }).from(schema.teams).where(and(eq(schema.teams.tournamentId, t.id), eq(schema.teams.ownerId, userId))),
-    db.select({ n: count() }).from(schema.teams).where(eq(schema.teams.tournamentId, t.id)),
-  ]);
+  const [mine] = await db.select({ id: schema.teams.id }).from(schema.teams).where(and(eq(schema.teams.tournamentId, t.id), eq(schema.teams.ownerId, userId)));
   if (mine) return { error: `You already joined ${t.name}.` };
   if (t.generated) return { error: "Registration is closed. The matches are already generated." };
-  if (n >= t.maxTeams) return { error: "This tournament is full." };
-  return { t, teams: n };
+  // Early message for the preview; joinTournament enforces the limit atomically with claimTeamSlot  [CR-03]
+  if (t.teamCount >= t.maxTeams) return { error: "This tournament is full." };
+  return { t, teams: t.teamCount };
 }
 
 export async function previewJoin(code: string): Promise<JoinPreview> {
@@ -112,12 +113,15 @@ export async function joinTournament(code: string, partner: string): Promise<{ e
   if (!r.t) return { error: r.error };
   const mate = String(partner ?? "").trim().slice(0, 60);
   const singles = /singles/i.test(r.t.category);
+  // Claim a place first: only max_teams claims can succeed, even when players join at the same moment  [CR-03]
+  if (!(await claimTeamSlot(db, r.t.id))) return { error: "This tournament is full." };
   try {
     await db.insert(schema.teams).values({
       id: crypto.randomUUID(), tournamentId: r.t.id, ownerId: s.userId,
       players: mate && !singles ? [s.name, mate] : [s.name],
     });
   } catch {
+    await releaseTeamSlot(db, r.t.id); // the insert failed, so give the place back
     return { error: `You already joined ${r.t.name}.` }; // unique index: one team per player
   }
   refresh();
@@ -130,7 +134,8 @@ export async function leaveTournament(id: string): Promise<Result> {
   const [t] = await db.select().from(schema.tournaments).where(eq(schema.tournaments.id, id));
   if (!t) return { error: "Tournament not found." };
   if (t.generated) return { error: "The matches are already generated, so you can't leave now. Ask the organizer." };
-  await db.delete(schema.teams).where(and(eq(schema.teams.tournamentId, id), eq(schema.teams.ownerId, s.userId)));
+  const left = await db.delete(schema.teams).where(and(eq(schema.teams.tournamentId, id), eq(schema.teams.ownerId, s.userId))).returning({ id: schema.teams.id });
+  if (left.length) await releaseTeamSlot(db, id); // [CR-03]
   refresh();
   return {};
 }
@@ -147,7 +152,8 @@ export async function removeTeam(teamId: string): Promise<Result> {
   const found = await ownedTeam(teamId);
   if (!found) return { error: "Team not found." };
   if (found.t.generated) return { error: "Matches are already generated. Reset the fixtures on the Match page first." };
-  await db.delete(schema.teams).where(eq(schema.teams.id, teamId));
+  const removed = await db.delete(schema.teams).where(eq(schema.teams.id, teamId)).returning({ id: schema.teams.id });
+  if (removed.length) await releaseTeamSlot(db, found.t.id); // [CR-03]
   refresh();
   return {};
 }
@@ -164,7 +170,7 @@ export async function removeMember(teamId: string, index: number): Promise<Resul
 }
 
 // ---------- organizer: fixtures ----------
-export async function generateFixtures(id: string): Promise<Result> {
+export async function generateFixtures(id: string): Promise<Result & { warning?: string }> {
   const t = await ownedTournament(id);
   if (!t) return { error: "Tournament not found." };
   const teams = await db.select({ id: schema.teams.id }).from(schema.teams).where(eq(schema.teams.tournamentId, id)).orderBy(asc(schema.teams.createdAt));
@@ -179,7 +185,9 @@ export async function generateFixtures(id: string): Promise<Result> {
     .returning({ id: schema.tournaments.id });
   if (!claimed.length) return { error: "The fixtures are already generated." };
 
-  const built = buildFixtures({ matchType: t.matchType, teamIds: teams.map((x) => x.id), startDate: t.startDate, startTime: t.startTime });
+  const built = buildFixtures({ matchType: t.matchType, teamIds: teams.map((x) => x.id), startDate: t.startDate, startTime: t.startTime,
+    courts: t.courts, endDate: t.endDate, endTime: t.endTime, // CR-02
+  });
   try {
     await db.insert(schema.matches).values(built.matches.map((m) => ({ ...m, tournamentId: id })));
     await db.update(schema.tournaments).set({ groups: built.groups, draw: built.draw, drawnAt: localDate() }).where(eq(schema.tournaments.id, id));
@@ -189,6 +197,8 @@ export async function generateFixtures(id: string): Promise<Result> {
     return { error: "Something went wrong while generating. Please try again." };
   }
   refresh();
+  // CR-02: still generated, but tell the organizer the schedule runs past the end time
+  if (built.late) return { warning: `Fixtures generated, but ${built.late} match(es) run past the end time. Consider creating the tournament with more courts or a later end time.` };
   return {};
 }
 

@@ -1,5 +1,5 @@
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
-import type { MatchState, MatchType, Role, Src, Stage, TournamentType } from "../lib/tournament";
+import type { MatchState, MatchType, Role, Src, Stage, TournamentType } from "../shared/types";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -29,6 +29,8 @@ export const tournaments = pgTable(
     maxTeams: integer("max_teams").notNull(),
     gameTo: integer("game_to").notNull().default(11),
     bestOf: integer("best_of").notNull().default(3),
+    courts: integer("courts").notNull().default(1), // CR-02: courts available for scheduling
+    teamCount: integer("team_count").notNull().default(0), // CR-03: teams joined, kept in step with the teams table
     startDate: text("start_date").notNull(), // YYYY-MM-DD
     endDate: text("end_date").notNull(),
     startTime: text("start_time").notNull(), // HH:MM
@@ -73,6 +75,7 @@ export const matches = pgTable(
     sideB: jsonb("side_b").$type<Src>().notNull(),
     date: text("date"),
     time: text("time"),
+    court: integer("court"), // CR-02: court number; null for unscheduled matches and v1 data
     state: jsonb("state").$type<MatchState>(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -6,7 +6,8 @@ config();
 
 const url = process.env.DATABASE_URL;
 
-// With DATABASE_URL: push the tables to Neon. Without it: to the local PGlite database.
+// Migrations live in ./drizzle (db:generate writes them, db:migrate applies them).
+// With DATABASE_URL they are applied to Neon; without it, to the local PGlite database.
 export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",

@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { createTournament } from "@/app/actions/tournaments";
 import { Logo } from "@/components/common";
 import { CopyButton, Modal } from "@/components/ui";
-import { CATEGORIES, MATCH_TYPES, TYPES, type MatchType, type TournamentType } from "@/lib/tournament";
+import { CATEGORIES, MATCH_TYPES, MAX_COURTS, TYPES, type MatchType, type TournamentType } from "@/lib/tournament";
 
 export function CreateForm({ type, organizerName }: { type: TournamentType; organizerName: string }) {
   const router = useRouter();
@@ -57,6 +57,10 @@ export function CreateForm({ type, organizerName }: { type: TournamentType; orga
                   <select className="input" id="gameTo" name="gameTo" defaultValue={v.gameTo ?? "11"}><option>11</option><option>15</option><option>21</option></select></div>
                 <div className="field"><label htmlFor="bestOf">Match format</label>
                   <select className="input" id="bestOf" name="bestOf" defaultValue={v.bestOf ?? "3"}><option value="1">Best of 1</option><option value="3">Best of 3</option><option value="5">Best of 5</option></select></div>
+                <div className="field"><label htmlFor="courts">Courts</label>
+                  <select className="input" id="courts" name="courts" defaultValue={v.courts ?? "1"}>
+                    {Array.from({ length: MAX_COURTS }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} {i ? "courts" : "court"}</option>)}
+                  </select></div>
               </div>
             </div>
             <div>

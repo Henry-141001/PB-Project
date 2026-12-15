@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { logout } from "@/app/actions/auth";
 import { Loading, Topbar, TopbarSkeleton } from "@/components/common";
 import { toTData, tournamentAccess } from "@/lib/dal";
 import { MatchesView } from "./MatchesView";
@@ -17,7 +18,7 @@ async function Matches({ params }: { params: PageProps<"/t/[id]/matches">["param
   const { user, t, teams, matches, isOwner, myTeam } = await tournamentAccess(id);
   return (
     <>
-      <Topbar name={user.name} role={user.role} back={`/dashboard?tab=${t.type}`} />
+      <Topbar logoutAction={logout} name={user.name} role={user.role} back={`/dashboard?tab=${t.type}`} />
       <MatchesView
         isOrg={isOwner}
         myTeamId={myTeam?.id ?? null}

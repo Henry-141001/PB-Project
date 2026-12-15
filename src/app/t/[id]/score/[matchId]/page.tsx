@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { logout } from "@/app/actions/auth";
 import { Loading, Topbar, TopbarSkeleton } from "@/components/common";
 import { currentUser, loadTournament, toMatchLite, toTData } from "@/lib/dal";
 import { initialState } from "@/lib/scoring";
@@ -43,7 +44,7 @@ async function Score({ params }: { params: PageProps<"/t/[id]/score/[matchId]">[
   if (!info.A.id || !info.B.id) {
     return (
       <>
-        <Topbar name={who.name} role={who.role} back={back} umpire={isUmpire} />
+        <Topbar logoutAction={logout} name={who.name} role={who.role} back={back} umpire={isUmpire} />
         <div className="score-page"><div className="frame center wait">
           <h3>This match isn&apos;t ready yet</h3>
           <p>M{match.no} · {match.label}</p>
@@ -57,7 +58,7 @@ async function Score({ params }: { params: PageProps<"/t/[id]/score/[matchId]">[
   const players = (teamId: string) => data.teams.find((x) => x.id === teamId)?.players ?? ["Team"];
   return (
     <>
-      <Topbar name={who.name} role={who.role} back={back} umpire={isUmpire} />
+      <Topbar logoutAction={logout} name={who.name} role={who.role} back={back} umpire={isUmpire} />
       <Scoreboard
         tournamentId={id}
         matchId={match.id}

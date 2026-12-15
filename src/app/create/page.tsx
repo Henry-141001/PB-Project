@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { logout } from "@/app/actions/auth";
 import { Loading, Topbar, TopbarSkeleton } from "@/components/common";
 import { requireUser } from "@/lib/dal";
 import { isTournamentType } from "@/lib/tournament";
@@ -18,7 +19,7 @@ async function Create({ searchParams }: { searchParams: PageProps<"/create">["se
   const t = isTournamentType(type) ? type : "external";
   return (
     <>
-      <Topbar name={user.name} role={user.role} back={`/dashboard?tab=${t}`} />
+      <Topbar logoutAction={logout} name={user.name} role={user.role} back={`/dashboard?tab=${t}`} />
       <CreateForm type={t} organizerName={user.name} />
     </>
   );
